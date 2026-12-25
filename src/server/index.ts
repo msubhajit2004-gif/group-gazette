@@ -17,7 +17,7 @@ import {
   seedDemoGroupIfEmpty,
 } from './db.js';
 import { parseWhatsAppExport } from './parsers/whatsapp.js';
-import { generateNewsletter } from './services/newsletter.js';
+import { askGroupChat, generateNewsletter } from './services/newsletter.js';
 import { isTelegramActive, startTelegramBot } from './bots/telegram.js';
 import { isDiscordActive, startDiscordBot } from './bots/discord.js';
 
@@ -64,7 +64,7 @@ app.post('/api/groups/:id/newsletters', async (req, res) => {
     return;
   }
 
-  const days = Number(req.body?.days) || 7;
+  const days = req.body?.days !== undefined ? Number(req.body.days) : 7;
   const language = req.body?.language || 'auto';
   const sinceIso = days > 0 ? new Date(Date.now() - days * 24 * 60 * 60 * 1000).toISOString() : undefined;
 
@@ -88,6 +88,33 @@ app.post('/api/groups/:id/newsletters', async (req, res) => {
   } catch (err) {
     console.error('[API] Failed to generate newsletter:', err);
     res.status(500).json({ error: 'Failed to generate newsletter' });
+  }
+});
+
+// Ask a question about a group's chat archive
+app.post('/api/groups/:id/ask', async (req, res) => {
+  const groupId = Number(req.params.id);
+  const group = getGroupById(groupId);
+  if (!group) {
+    res.status(404).json({ error: 'Group not found' });
+    return;
+  }
+  const question = String(req.body?.question || '').trim();
+  if (!question) {
+    res.status(400).json({ error: 'Please enter a question.' });
+    return;
+  }
+  const messages = getMessagesForGroup(groupId, undefined, 600);
+  if (messages.length === 0) {
+    res.status(400).json({ error: 'No messages found in this group yet.' });
+    return;
+  }
+  try {
+    const answer = await askGroupChat(group.name, messages, question);
+    res.json({ answer });
+  } catch (err) {
+    console.error('[API] Ask chat error:', err);
+    res.status(500).json({ error: 'Failed to query chat archive' });
   }
 });
 

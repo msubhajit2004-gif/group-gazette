@@ -23,6 +23,7 @@ export function computeGroupStats(messages: ChatMessage[]): GroupStats {
   const wordCounts = new Map<string, number>();
   const nightCounts = new Map<string, number>();
   const morningCounts = new Map<string, number>();
+  const isoDayCounts = new Map<string, number>();
   const hourlyActivity = Array.from({ length: 24 }, () => 0);
 
   for (const msg of messages) {
@@ -39,6 +40,8 @@ export function computeGroupStats(messages: ChatMessage[]): GroupStats {
       }
       const dayKey = d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
       dayCounts.set(dayKey, (dayCounts.get(dayKey) ?? 0) + 1);
+      const isoDay = d.toISOString().slice(0, 10);
+      isoDayCounts.set(isoDay, (isoDayCounts.get(isoDay) ?? 0) + 1);
     }
 
     const emojis = msg.content.match(EMOJI_RE);
@@ -99,6 +102,24 @@ export function computeGroupStats(messages: ChatMessage[]): GroupStats {
   const exclamations = messages.filter((m) => /[!?]{2,}|😂|💀|😭/.test(m.content)).length;
   const chaosScore = Math.min(99, Math.max(42, Math.round(50 + (exclamations / Math.max(1, messages.length)) * 50)));
 
+  const sortedDays = [...isoDayCounts.keys()].sort();
+  let longestStreakDays = sortedDays.length > 0 ? 1 : 0;
+  let currentStreak = sortedDays.length > 0 ? 1 : 0;
+  for (let i = 1; i < sortedDays.length; i++) {
+    const prev = new Date(sortedDays[i - 1]).getTime();
+    const curr = new Date(sortedDays[i]).getTime();
+    if (curr - prev === 86400000) {
+      currentStreak += 1;
+      if (currentStreak > longestStreakDays) longestStreakDays = currentStreak;
+    } else {
+      currentStreak = 1;
+    }
+  }
+  const dailyActivity = sortedDays.slice(-14).map((date) => ({
+    date,
+    count: isoDayCounts.get(date) ?? 0,
+  }));
+
   return {
     totalMessages: messages.length,
     activeMembers: senderCounts.size,
@@ -112,6 +133,8 @@ export function computeGroupStats(messages: ChatMessage[]): GroupStats {
     hourlyActivity,
     nightOwl: topNight ? { sender: topNight[0], count: topNight[1] } : null,
     earlyBird: topMorning ? { sender: topMorning[0], count: topMorning[1] } : null,
+    longestStreakDays,
+    dailyActivity,
   };
 }
 
@@ -321,4 +344,45 @@ ${transcript}`;
     stats,
     generatedWith: 'gemini',
   };
+}
+
+export async function askGroupChat(
+  groupName: string,
+  messages: ChatMessage[],
+  question: string,
+): Promise<string> {
+  const apiKey = process.env.GEMINI_API_KEY?.trim();
+  if (!apiKey) {
+    const q = question.toLowerCase();
+    const matches = messages.filter((m) =>
+      q.split(/\s+/).some((w) => w.length > 2 && m.content.toLowerCase().includes(w)),
+    );
+    if (matches.length === 0) {
+      return 'Add GEMINI_API_KEY to enable full AI search. No exact keyword matches found in recent messages.';
+    }
+    return `Preview keyword matches:\n${matches
+      .slice(-4)
+      .map((m) => `• ${m.sender}: "${m.content}"`)
+      .join('\n')}`;
+  }
+
+  const ai = new GoogleGenAI({ apiKey });
+  const model = process.env.GEMINI_MODEL?.trim() || 'gemini-3-flash-preview';
+  const transcript = messages
+    .slice(-500)
+    .map((m) => `[${m.timestamp.slice(0, 16)}] ${m.sender}: ${m.content}`)
+    .join('\n');
+
+  const response = await ai.models.generateContent({
+    model,
+    contents: `You are the witty archivist for the friend group "${groupName}".
+Answer the user's question accurately using ONLY the chat transcript below. Understand English, Hindi (हिन्दी/Hinglish), and Bengali (বাংলা/Banglish). Cite relevant quotes/senders briefly.
+
+Question: ${question}
+
+Transcript:
+${transcript}`,
+  });
+
+  return response.text?.trim() || 'Could not find an answer in the recent chat.';
 }

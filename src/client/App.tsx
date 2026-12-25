@@ -1,5 +1,6 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import {
+  Calendar,
   Check,
   Copy,
   Globe,
@@ -9,6 +10,7 @@ import {
   Plus,
   Printer,
   RefreshCw,
+  Search,
   Sparkles,
 } from 'lucide-react';
 import type {
@@ -65,6 +67,10 @@ export function App() {
   });
   const [layoutId, setLayoutId] = useState<LayoutId>('auto');
   const [language, setLanguage] = useState<NewsletterLanguage>('auto');
+  const [days, setDays] = useState<number>(7);
+  const [question, setQuestion] = useState('');
+  const [asking, setAsking] = useState(false);
+  const [answer, setAnswer] = useState<string | null>(null);
   const [generating, setGenerating] = useState(false);
   const [importOpen, setImportOpen] = useState(false);
   const [copied, setCopied] = useState(false);
@@ -103,6 +109,7 @@ export function App() {
 
   useEffect(() => {
     if (selectedGroupId !== null) {
+      setAnswer(null);
       loadIssues(selectedGroupId).catch(() => setError('Failed to load newsletters.'));
     }
   }, [selectedGroupId]);
@@ -118,7 +125,7 @@ export function App() {
       const res = await fetch(`/api/groups/${activeGroup.id}/newsletters`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ days: 7, language }),
+        body: JSON.stringify({ days, language }),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'Generation failed');
@@ -137,6 +144,27 @@ export function App() {
     await navigator.clipboard.writeText(formatShareText(activeGroup, activeIssue));
     setCopied(true);
     setTimeout(() => setCopied(false), 2000);
+  }
+
+  async function handleAskChat(e: FormEvent) {
+    e.preventDefault();
+    if (!activeGroup || !question.trim()) return;
+    setAsking(true);
+    setError(null);
+    try {
+      const res = await fetch(`/api/groups/${activeGroup.id}/ask`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ question: question.trim() }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Failed to query chat');
+      setAnswer(data.answer);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to query chat');
+    } finally {
+      setAsking(false);
+    }
   }
 
   const controlClass = theme.isDark
@@ -246,6 +274,22 @@ export function App() {
               </select>
             )}
 
+            {/* Time-Range Selector */}
+            <div className={`flex items-center gap-1.5 px-2.5 py-1.5 text-xs ${controlClass}`}>
+              <Calendar className="h-3.5 w-3.5 shrink-0" />
+              <select
+                value={days}
+                onChange={(e) => setDays(Number(e.target.value))}
+                aria-label="Time Range"
+                className="bg-transparent font-medium focus:outline-none"
+              >
+                <option value={1} className="text-zinc-900">Last 24h</option>
+                <option value={7} className="text-zinc-900">Last 7 Days</option>
+                <option value={30} className="text-zinc-900">Last 30 Days</option>
+                <option value={0} className="text-zinc-900">All Time</option>
+              </select>
+            </div>
+
             <button
               onClick={() => setImportOpen(true)}
               className={`flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium ${controlClass}`}
@@ -307,6 +351,36 @@ export function App() {
           </div>
         )}
 
+        {/* Ask the Chat Archive Bar */}
+        {activeGroup && (
+          <div className={`no-print mx-auto mb-5 max-w-6xl border ${theme.border} ${theme.paperBg} p-3`}>
+            <form onSubmit={handleAskChat} className="flex flex-wrap items-center gap-2">
+              <div className="flex min-w-[220px] flex-1 items-center gap-2">
+                <Search className={`h-4 w-4 shrink-0 ${theme.mutedText}`} />
+                <input
+                  type="text"
+                  value={question}
+                  onChange={(e) => setQuestion(e.target.value)}
+                  placeholder={`Ask ${activeGroup.name}'s chat archive (e.g. "Who was late?" or "Kya plan bana?")`}
+                  className={`w-full bg-transparent text-xs focus:outline-none ${theme.text}`}
+                />
+              </div>
+              <button
+                type="submit"
+                disabled={asking || !question.trim()}
+                className={`px-3 py-1.5 text-xs font-bold ${theme.accentBg} disabled:opacity-50`}
+              >
+                {asking ? 'Searching...' : 'Ask Chat'}
+              </button>
+            </form>
+            {answer && (
+              <div className={`mt-2.5 border-t ${theme.border} pt-2.5 text-xs leading-relaxed whitespace-pre-line`}>
+                {answer}
+              </div>
+            )}
+          </div>
+        )}
+
         {activeGroup && activeIssue ? (
           <NewsletterView
             group={activeGroup}
@@ -321,6 +395,22 @@ export function App() {
             <p className={`mt-2 text-sm ${theme.mutedText}`}>
               Upload a WhatsApp <code>.txt</code> chat export or connect a Telegram/Discord bot to print your first edition.
             </p>
+            {/* Time-Range Selector */}
+            <div className={`flex items-center gap-1.5 px-2.5 py-1.5 text-xs ${controlClass}`}>
+              <Calendar className="h-3.5 w-3.5 shrink-0" />
+              <select
+                value={days}
+                onChange={(e) => setDays(Number(e.target.value))}
+                aria-label="Time Range"
+                className="bg-transparent font-medium focus:outline-none"
+              >
+                <option value={1} className="text-zinc-900">Last 24h</option>
+                <option value={7} className="text-zinc-900">Last 7 Days</option>
+                <option value={30} className="text-zinc-900">Last 30 Days</option>
+                <option value={0} className="text-zinc-900">All Time</option>
+              </select>
+            </div>
+
             <button
               onClick={() => setImportOpen(true)}
               className={`mt-5 px-4 py-2 text-sm font-medium ${theme.accentBg}`}

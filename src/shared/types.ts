@@ -59,6 +59,8 @@ export interface GroupStats {
   hourlyActivity?: number[];
   nightOwl?: { sender: string; count: number } | null;
   earlyBird?: { sender: string; count: number } | null;
+  longestStreakDays?: number;
+  dailyActivity?: Array<{ date: string; count: number }>;
 }
 
 export interface FakeAd {

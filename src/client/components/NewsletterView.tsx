@@ -273,6 +273,34 @@ export function NewsletterView({
           </div>
         )}
 
+        {stats.dailyActivity && stats.dailyActivity.length > 0 && (
+          <div>
+            <div className={`mb-1 flex justify-between text-[10px] uppercase font-mono-meta ${theme.mutedText}`}>
+              <span>Active Days Heatmap</span>
+              {stats.longestStreakDays ? <span>Streak: {stats.longestStreakDays}d</span> : null}
+            </div>
+            <div className="flex gap-1">
+              {stats.dailyActivity.map((day, idx) => {
+                const maxD = Math.max(1, ...stats.dailyActivity!.map((d) => d.count));
+                const intensity = day.count / maxD;
+                return (
+                  <div
+                    key={idx}
+                    title={`${day.date}: ${day.count} msgs`}
+                    className={`h-4 flex-1 rounded-xs border ${theme.border} ${
+                      intensity > 0.65
+                        ? theme.accentBg
+                        : intensity > 0.25
+                          ? 'bg-emerald-500/50'
+                          : 'bg-emerald-500/20'
+                    }`}
+                  />
+                );
+              })}
+            </div>
+          </div>
+        )}
+
         {hasEmojis && stats.topEmojis && (
           <div>
             <div className={`mb-1.5 text-[10px] font-bold uppercase tracking-wider font-mono-meta ${theme.mutedText}`}>
