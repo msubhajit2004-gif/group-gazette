@@ -21,7 +21,7 @@ import { generateNewsletter } from './services/newsletter.js';
 import { isTelegramActive, startTelegramBot } from './bots/telegram.js';
 import { isDiscordActive, startDiscordBot } from './bots/discord.js';
 
-const app = express();
+export const app = express();
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 15 * 1024 * 1024 } });
 
 app.use(cors());
@@ -127,38 +127,42 @@ app.post('/api/import/whatsapp', upload.single('file'), async (req, res) => {
   }
 });
 
-// Serve built frontend in production
-const clientDist = path.resolve(process.cwd(), 'dist/client');
-if (fs.existsSync(clientDist)) {
-  app.use(express.static(clientDist));
-  app.get('*', (_req, res) => {
-    res.sendFile(path.join(clientDist, 'index.html'));
+// Serve built frontend, cron, and bots only when running as a persistent server (not Vercel serverless)
+if (!process.env.VERCEL) {
+  const clientDist = path.resolve(process.cwd(), 'dist/client');
+  if (fs.existsSync(clientDist)) {
+    app.use(express.static(clientDist));
+    app.get('*', (_req, res) => {
+      res.sendFile(path.join(clientDist, 'index.html'));
+    });
+  }
+
+  // Weekly cron: every Sunday at 8:00 PM
+  cron.schedule('0 20 * * 0', async () => {
+    console.log('[Cron] Running weekly newsletter generation...');
+    const groups = listGroups().filter((g) => g.platform === 'telegram' || g.platform === 'discord');
+    const weekAgo = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000).toISOString();
+
+    for (const group of groups) {
+      const messages = getMessagesForGroup(group.id, weekAgo, 600);
+      if (messages.length < 5) continue;
+      try {
+        const content = await generateNewsletter(group.name, messages);
+        saveNewsletter(group.id, content.headline, weekAgo, new Date().toISOString(), content);
+        console.log(`[Cron] Generated weekly issue for ${group.name}`);
+      } catch (err) {
+        console.error(`[Cron] Failed for ${group.name}:`, err);
+      }
+    }
+  });
+
+  startTelegramBot();
+  startDiscordBot();
+
+  const PORT = Number(process.env.PORT) || 3001;
+  app.listen(PORT, () => {
+    console.log(`📰 The Group Gazette server listening on http://localhost:${PORT}`);
   });
 }
 
-// Weekly cron: every Sunday at 8:00 PM
-cron.schedule('0 20 * * 0', async () => {
-  console.log('[Cron] Running weekly newsletter generation...');
-  const groups = listGroups().filter((g) => g.platform === 'telegram' || g.platform === 'discord');
-  const weekAgo = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000).toISOString();
-
-  for (const group of groups) {
-    const messages = getMessagesForGroup(group.id, weekAgo, 600);
-    if (messages.length < 5) continue;
-    try {
-      const content = await generateNewsletter(group.name, messages);
-      saveNewsletter(group.id, content.headline, weekAgo, new Date().toISOString(), content);
-      console.log(`[Cron] Generated weekly issue for ${group.name}`);
-    } catch (err) {
-      console.error(`[Cron] Failed for ${group.name}:`, err);
-    }
-  }
-});
-
-startTelegramBot();
-startDiscordBot();
-
-const PORT = Number(process.env.PORT) || 3001;
-app.listen(PORT, () => {
-  console.log(`📰 The Group Gazette server listening on http://localhost:${PORT}`);
-});
+export default app;

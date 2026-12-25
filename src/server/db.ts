@@ -4,7 +4,9 @@ import { DatabaseSync } from 'node:sqlite';
 import type { ChatMessage, Group, NewsletterContent, NewsletterIssue, Platform } from '../shared/types.js';
 import { normalizeSenderName } from './parsers/whatsapp.js';
 
-const DATA_DIR = path.resolve(process.cwd(), 'data');
+const DATA_DIR = process.env.VERCEL
+  ? path.join('/tmp', 'gazette-data')
+  : path.resolve(process.cwd(), 'data');
 fs.mkdirSync(DATA_DIR, { recursive: true });
 
 const dbPath = path.join(DATA_DIR, 'gazette.db');

@@ -3,5 +3,6 @@ dist
 data
 .env
 .impeccable
+.vercel
 *.db
 *.sqlite
