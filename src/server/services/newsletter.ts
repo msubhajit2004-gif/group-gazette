@@ -1,18 +1,60 @@
 import { GoogleGenAI, Type } from '@google/genai';
 import type { ChatMessage, GroupStats, NewsletterContent, NewsletterLanguage } from '../../shared/types.js';
 
+const STOPWORDS = new Set([
+  'the', 'and', 'for', 'are', 'but', 'not', 'you', 'all', 'can', 'had', 'her', 'was', 'one', 'our',
+  'out', 'has', 'have', 'this', 'that', 'with', 'from', 'they', 'will', 'what', 'when', 'make',
+  'like', 'time', 'just', 'know', 'take', 'into', 'year', 'your', 'good', 'some', 'them', 'than',
+  'then', 'look', 'only', 'come', 'over', 'also', 'back', 'after', 'work', 'well', 'even', 'want',
+  'because', 'these', 'give', 'most', 'very', 'much', 'dont', 'didnt', 'cant', 'wont', 'yeah',
+  'okay', 'acha', 'accha', 'haan', 'nahi', 'nhi', 'kya', 'hai', 'hain', 'toh', 'bhi', 'bhai',
+  'kar', 'raha', 'rha', 'rahi', 'kuch', 'mein', 'mai', 'hum', 'tum', 'woh', 'yeh', 'kiya', 'karo',
+  'arey', 'arre', 'theek', 'thik', 'chalo', 'bolo', 'ami', 'tumi', 'eta', 'ota', 'kintu', 'ar',
+  'na', 'ha', 'ki', 'kore', 'kor', 'hobe', 'ache', 'nei', 'keno', 'kothay', 'omitted', 'media',
+]);
+
+const EMOJI_RE = /\p{Extended_Pictographic}/gu;
+
 export function computeGroupStats(messages: ChatMessage[]): GroupStats {
   const senderCounts = new Map<string, number>();
   const hourCounts = new Map<number, number>();
   const dayCounts = new Map<string, number>();
+  const emojiCounts = new Map<string, number>();
+  const wordCounts = new Map<string, number>();
+  const nightCounts = new Map<string, number>();
+  const morningCounts = new Map<string, number>();
+  const hourlyActivity = Array.from({ length: 24 }, () => 0);
 
   for (const msg of messages) {
     senderCounts.set(msg.sender, (senderCounts.get(msg.sender) ?? 0) + 1);
     const d = new Date(msg.timestamp);
     if (!Number.isNaN(d.getTime())) {
-      hourCounts.set(d.getHours(), (hourCounts.get(d.getHours()) ?? 0) + 1);
+      const h = d.getHours();
+      hourCounts.set(h, (hourCounts.get(h) ?? 0) + 1);
+      hourlyActivity[h] += 1;
+      if (h >= 0 && h < 5) {
+        nightCounts.set(msg.sender, (nightCounts.get(msg.sender) ?? 0) + 1);
+      } else if (h >= 6 && h < 11) {
+        morningCounts.set(msg.sender, (morningCounts.get(msg.sender) ?? 0) + 1);
+      }
       const dayKey = d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
       dayCounts.set(dayKey, (dayCounts.get(dayKey) ?? 0) + 1);
+    }
+
+    const emojis = msg.content.match(EMOJI_RE);
+    if (emojis) {
+      for (const em of emojis) {
+        emojiCounts.set(em, (emojiCounts.get(em) ?? 0) + 1);
+      }
+    }
+
+    const words = msg.content.toLowerCase().match(/[\p{L}]{3,}/gu);
+    if (words) {
+      for (const w of words) {
+        if (!STOPWORDS.has(w)) {
+          wordCounts.set(w, (wordCounts.get(w) ?? 0) + 1);
+        }
+      }
     }
   }
 
@@ -20,6 +62,19 @@ export function computeGroupStats(messages: ChatMessage[]): GroupStats {
     .sort((a, b) => b[1] - a[1])
     .slice(0, 5)
     .map(([sender, count]) => ({ sender, count }));
+
+  const topEmojis = [...emojiCounts.entries()]
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, 5)
+    .map(([emoji, count]) => ({ emoji, count }));
+
+  const topWords = [...wordCounts.entries()]
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, 8)
+    .map(([word, count]) => ({ word, count }));
+
+  const topNight = [...nightCounts.entries()].sort((a, b) => b[1] - a[1])[0];
+  const topMorning = [...morningCounts.entries()].sort((a, b) => b[1] - a[1])[0];
 
   let peakHourNum = 20;
   let maxHourCount = -1;
@@ -52,6 +107,11 @@ export function computeGroupStats(messages: ChatMessage[]): GroupStats {
     peakDay,
     peakDayCount,
     chaosScore,
+    topEmojis,
+    topWords,
+    hourlyActivity,
+    nightOwl: topNight ? { sender: topNight[0], count: topNight[1] } : null,
+    earlyBird: topMorning ? { sender: topMorning[0], count: topMorning[1] } : null,
   };
 }
 

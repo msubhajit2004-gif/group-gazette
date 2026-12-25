@@ -1,4 +1,4 @@
-import { Award, CloudLightning, Disc3, Flame, Laugh, Megaphone, MessageSquareQuote, TrendingUp, UserX } from 'lucide-react';
+import { Award, Clock, CloudLightning, Disc3, Flame, Laugh, Megaphone, MessageSquareQuote, Moon, Sun, TrendingUp, UserX } from 'lucide-react';
 import type { Group, LayoutId, NewsletterIssue } from '../../shared/types';
 import type { ThemeConfig } from '../themes';
 
@@ -235,6 +235,107 @@ export function NewsletterView({
     </>
   );
 
+  const renderWrappedAnalytics = () => {
+    const hasActivity = stats.hourlyActivity && stats.hourlyActivity.some((v) => v > 0);
+    const hasEmojis = stats.topEmojis && stats.topEmojis.length > 0;
+    const hasWords = stats.topWords && stats.topWords.length > 0;
+    if (!hasActivity && !hasEmojis && !hasWords && !stats.nightOwl && !stats.earlyBird) {
+      return null;
+    }
+
+    const maxHour = Math.max(1, ...(stats.hourlyActivity ?? [1]));
+
+    return (
+      <div className={`break-inside-avoid border ${theme.strongBorder} ${theme.boxBg} p-4 space-y-3.5`}>
+        <div className={`flex items-center gap-1.5 border-b ${theme.border} pb-1.5`}>
+          <Clock className={`h-4 w-4 ${theme.accentText}`} />
+          <span className="text-xs font-bold uppercase tracking-widest font-mono-meta">
+            Chat Wrapped Analytics
+          </span>
+        </div>
+
+        {hasActivity && stats.hourlyActivity && (
+          <div>
+            <div className={`mb-1 flex justify-between text-[10px] uppercase font-mono-meta ${theme.mutedText}`}>
+              <span>24-Hour Pulse (12AM → 11PM)</span>
+              <span>Peak: {stats.peakHour}</span>
+            </div>
+            <div className="flex h-12 items-end gap-0.5">
+              {stats.hourlyActivity.map((val, hr) => (
+                <div
+                  key={hr}
+                  title={`${hr}:00 — ${val} msgs`}
+                  className={`flex-1 rounded-t-xs ${val > 0 ? theme.accentBg : 'bg-zinc-400/20'}`}
+                  style={{ height: `${Math.max(8, Math.round((val / maxHour) * 100))}%` }}
+                />
+              ))}
+            </div>
+          </div>
+        )}
+
+        {hasEmojis && stats.topEmojis && (
+          <div>
+            <div className={`mb-1.5 text-[10px] font-bold uppercase tracking-wider font-mono-meta ${theme.mutedText}`}>
+              Top Emojis
+            </div>
+            <div className="flex flex-wrap gap-1.5">
+              {stats.topEmojis.map((e, i) => (
+                <span
+                  key={i}
+                  className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-medium ${theme.badgeBg} ${theme.badgeText}`}
+                >
+                  <span>{e.emoji}</span>
+                  <span className="font-mono-meta text-[10px]">×{e.count}</span>
+                </span>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {hasWords && stats.topWords && (
+          <div>
+            <div className={`mb-1.5 text-[10px] font-bold uppercase tracking-wider font-mono-meta ${theme.mutedText}`}>
+              Most-Used Catchphrases
+            </div>
+            <div className="flex flex-wrap gap-1.5">
+              {stats.topWords.map((w, i) => (
+                <span
+                  key={i}
+                  className={`border ${theme.border} px-2 py-0.5 text-[11px] font-mono-meta`}
+                >
+                  #{w.word} <span className={theme.mutedText}>({w.count})</span>
+                </span>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {(stats.nightOwl || stats.earlyBird) && (
+          <div className={`grid grid-cols-2 gap-2 border-t ${theme.border} pt-2.5 text-[11px]`}>
+            {stats.nightOwl && (
+              <div className="flex items-center gap-1.5">
+                <Moon className={`h-3.5 w-3.5 shrink-0 ${theme.accentText}`} />
+                <div>
+                  <div className={`text-[9px] uppercase font-mono-meta ${theme.mutedText}`}>Night Owl</div>
+                  <div className="font-bold">{stats.nightOwl.sender} ({stats.nightOwl.count})</div>
+                </div>
+              </div>
+            )}
+            {stats.earlyBird && (
+              <div className="flex items-center gap-1.5">
+                <Sun className={`h-3.5 w-3.5 shrink-0 ${theme.accentText}`} />
+                <div>
+                  <div className={`text-[9px] uppercase font-mono-meta ${theme.mutedText}`}>Early Bird</div>
+                  <div className="font-bold">{stats.earlyBird.sender} ({stats.earlyBird.count})</div>
+                </div>
+              </div>
+            )}
+          </div>
+        )}
+      </div>
+    );
+  };
+
   return (
     <article
       className={`print-paper mx-auto max-w-6xl border-2 ${theme.strongBorder} ${theme.paperBg} ${theme.text} p-5 shadow-md sm:p-8`}
@@ -287,6 +388,7 @@ export function NewsletterView({
 
           <div className="columns-1 gap-4 space-y-4 md:columns-2 lg:columns-3">
             {renderFunniestCards()}
+            {renderWrappedAnalytics()}
             {renderExtras()}
             {renderArgumentCards()}
             {renderOutOfPocket()}
@@ -322,6 +424,7 @@ export function NewsletterView({
 
           <div className="columns-1 gap-4 space-y-4 md:columns-2">
             {renderArgumentCards()}
+            {renderWrappedAnalytics()}
             {renderExtras()}
             {renderFunniestCards()}
             {renderSuperlatives()}
@@ -351,6 +454,7 @@ export function NewsletterView({
           <div className="columns-1 gap-4 space-y-4 md:columns-2 lg:columns-3">
             {renderVinylQuote()}
             {renderFunniestCards()}
+            {renderWrappedAnalytics()}
             {renderExtras()}
             {renderSuperlatives()}
             {renderArgumentCards()}
@@ -383,6 +487,7 @@ export function NewsletterView({
 
           <div className="columns-1 gap-4 space-y-4 md:columns-2">
             {renderFunniestCards()}
+            {renderWrappedAnalytics()}
             {renderExtras()}
             {renderArgumentCards()}
             {renderSuperlatives()}

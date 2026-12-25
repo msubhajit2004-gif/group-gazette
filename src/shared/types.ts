@@ -54,6 +54,11 @@ export interface GroupStats {
   peakDay?: string;
   peakDayCount?: number;
   chaosScore?: number;
+  topEmojis?: Array<{ emoji: string; count: number }>;
+  topWords?: Array<{ word: string; count: number }>;
+  hourlyActivity?: number[];
+  nightOwl?: { sender: string; count: number } | null;
+  earlyBird?: { sender: string; count: number } | null;
 }
 
 export interface FakeAd {
